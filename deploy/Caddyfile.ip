@@ -1,0 +1,14 @@
+:80 {
+	handle /socket.io/* {
+		reverse_proxy server:3001
+	}
+
+	handle /health {
+		reverse_proxy server:3001
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}

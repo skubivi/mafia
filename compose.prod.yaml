@@ -56,8 +56,8 @@ services:
   caddy:
     image: caddy:2-alpine
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in deploy/.env}
-      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in deploy/.env}
+      APP_DOMAIN: ${APP_DOMAIN:-}
+      API_DOMAIN: ${API_DOMAIN:-}
     restart: unless-stopped
     depends_on:
       web:
@@ -69,7 +69,7 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CADDYFILE:-./deploy/Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     logging: *default-logging

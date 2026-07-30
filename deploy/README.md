@@ -123,6 +123,50 @@ docker compose --env-file deploy/.env -f compose.prod.yaml down
 Не добавляйте `-v` к `down`, иначе будут удалены Docker volumes с
 TLS-сертификатами Caddy.
 
+## Временный запуск по IP без домена
+
+Пока DNS делегируется, приложение можно открыть по публичному IPv4 VPS через
+обычный HTTP. Скопируйте отдельный шаблон:
+
+```bash
+cp deploy/.env.ip.example deploy/.env.ip
+nano deploy/.env.ip
+```
+
+Замените только `VPS_IP`:
+
+```dotenv
+VPS_IP=203.0.113.10
+APP_URL=http://${VPS_IP}
+SOCKET_URL=http://${VPS_IP}
+CADDYFILE=./deploy/Caddyfile.ip
+```
+
+Проверьте и запустите временную конфигурацию:
+
+```bash
+docker compose --env-file deploy/.env.ip -f compose.prod.yaml config
+docker compose --env-file deploy/.env.ip -f compose.prod.yaml up -d --build
+```
+
+Приложение будет доступно по адресу `http://IP_VPS`. Socket.IO использует тот
+же адрес и проксируется через путь `/socket.io/`. Порт `3001` открывать наружу
+не нужно.
+
+В HTTP-режиме недоступны браузерные API, требующие защищённого контекста,
+включая Screen Wake Lock. Этот режим предназначен только для временного
+тестирования.
+
+Когда DNS-записи начнут указывать на VPS, переключитесь на доменную
+конфигурацию:
+
+```bash
+docker compose --env-file deploy/.env -f compose.prod.yaml up -d --build
+```
+
+Образ `web` пересоберётся с HTTPS-адресами, а Caddy автоматически получит
+сертификаты. Удалять контейнеры или volumes вручную не требуется.
+
 ## Важное ограничение
 
 `restart: unless-stopped` автоматически поднимает процессы после сбоя или
