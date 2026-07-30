@@ -8,3 +8,8 @@ coverage
 .DS_Store
 playwright-report
 test-results
+
+# Local persistent audio storage (accounts, addresses, voice packs and drafts).
+# Production uses the named Docker volume `audio_data`, which is also outside Git.
+/data/
+/apps/server/data/

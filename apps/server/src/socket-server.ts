@@ -1,5 +1,8 @@
 import type { Server as HttpServer } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import {
+  adminTestActionSchema,
+  adminTestFillSchema,
   audioCommandSchema,
   audioFailedSchema,
   configureGameSchema,
@@ -10,6 +13,7 @@ import {
   joinRoomSchema,
   leaveRoomSchema,
   reconnectSchema,
+  selectVoicePackSchema,
   type Ack,
   type ClientToServerEvents,
   type InterServerEvents,
@@ -22,6 +26,7 @@ import type { ZodType } from "zod";
 import { AppError, toCommandError } from "./errors.js";
 import { log } from "./logger.js";
 import { RoomStore, type Identity, type RoomState } from "./room-store.js";
+import type { AudioStorage } from "./audio-storage.js";
 
 type MafiaServer = Server<
   ClientToServerEvents,
@@ -43,13 +48,15 @@ export function createSocketServer(
   httpServer: HttpServer,
   store: RoomStore,
   allowedOrigins: string[],
+  audioStorage?: AudioStorage,
+  adminToken = "",
 ): MafiaServer {
   const io: MafiaServer = new Server(httpServer, {
     cors: { origin: allowedOrigins, methods: ["GET", "POST"] },
     transports: ["websocket", "polling"],
   });
   store.setNotifier((room) => broadcastRoom(io, store, room));
-  io.on("connection", (socket) => bindSocket(io, socket, store));
+  io.on("connection", (socket) => bindSocket(io, socket, store, audioStorage, adminToken));
   return io;
 }
 
@@ -57,6 +64,8 @@ function bindSocket(
   io: MafiaServer,
   socket: MafiaSocket,
   store: RoomStore,
+  audioStorage?: AudioStorage,
+  adminToken = "",
 ): void {
   let rate = { startedAt: Date.now(), count: 0 };
   const checkRate = () => {
@@ -90,7 +99,13 @@ function bindSocket(
     try {
       checkRate();
       const parsed = createRoomSchema.parse(input);
-      const identity = store.create(parsed.hostName, socket.id, parsed.actionId);
+      if (parsed.account && !audioStorage?.verifyAccount(
+        parsed.account.playerId, parsed.account.accountToken, parsed.account.addressId,
+      )) throw new AppError("UNAUTHORIZED", "Сохранённое обращение не найдено. Запишите его заново");
+      const identity = store.create(
+        parsed.hostName, socket.id, parsed.actionId,
+        parsed.account ? { playerId: parsed.account.playerId, addressId: parsed.account.addressId } : undefined,
+      );
       attachSocket(socket, identity);
       log("info", "room.created", {
         roomCode: identity.room.code,
@@ -106,11 +121,15 @@ function bindSocket(
     try {
       checkRate();
       const parsed = joinRoomSchema.parse(input);
+      if (parsed.account && !audioStorage?.verifyAccount(
+        parsed.account.playerId, parsed.account.accountToken, parsed.account.addressId,
+      )) throw new AppError("UNAUTHORIZED", "Сохранённое обращение не найдено. Запишите его заново");
       const identity = store.join(
         parsed.roomCode,
         parsed.name,
         socket.id,
         parsed.actionId,
+        parsed.account ? { playerId: parsed.account.playerId, addressId: parsed.account.addressId } : undefined,
       );
       attachSocket(socket, identity);
       broadcastRoom(io, store, identity.room);
@@ -179,10 +198,62 @@ function bindSocket(
       ),
     );
   });
+  socket.on("game:select_voice_pack", (input, ack) => {
+    run(selectVoicePackSchema, input, ack, (parsed) => {
+      if (!audioStorage?.hasPublishedPack(parsed.voicePackId)) {
+        throw new AppError("INVALID_INPUT", "Голосовой пак не найден");
+      }
+      return store.selectVoicePack(
+        parsed.roomCode, parsed.token, parsed.actionId, parsed.voicePackId,
+      );
+    });
+  });
+  const requireAdmin = (supplied: string) => {
+    if (
+      !adminToken ||
+      supplied.length !== adminToken.length ||
+      !timingSafeEqual(Buffer.from(supplied), Buffer.from(adminToken))
+    ) {
+      throw new AppError("UNAUTHORIZED", "Неверный ключ администратора");
+    }
+  };
+  socket.on("admin:test_fill", (input, ack) => {
+    run(adminTestFillSchema, input, ack, (parsed) => {
+      requireAdmin(parsed.adminToken);
+      return store.fillTestPlayers(
+        parsed.roomCode, parsed.token, parsed.actionId, parsed.playerCount,
+      );
+    });
+  });
+  socket.on("admin:test_action", (input, ack) => {
+    run(adminTestActionSchema, input, ack, (parsed) => {
+      requireAdmin(parsed.adminToken);
+      return store.acceptTestAction(
+        parsed.roomCode,
+        parsed.token,
+        parsed.playerId,
+        parsed.actionId,
+        parsed.action,
+      );
+    });
+  });
   socket.on("game:deal", (input, ack) => {
-    run(hostCommandSchema, input, ack, (parsed) =>
-      store.deal(parsed.roomCode, parsed.token, parsed.actionId),
-    );
+    run(hostCommandSchema, input, ack, (parsed) => {
+      const identity = store.authenticate(parsed.roomCode, parsed.token);
+      if (identity.room.hostPlayerId !== identity.player.id) {
+        throw new AppError("UNAUTHORIZED", "Команда доступна только хосту");
+      }
+      if (
+        !identity.room.voicePackId ||
+        !audioStorage?.hasPublishedPack(identity.room.voicePackId)
+      ) {
+        throw new AppError(
+          "INVALID_STATE",
+          "Выбранный голосовой пак недоступен",
+        );
+      }
+      return store.deal(parsed.roomCode, parsed.token, parsed.actionId);
+    });
   });
   socket.on("game:begin", (input, ack) => {
     run(hostCommandSchema, input, ack, (parsed) =>
@@ -307,12 +378,19 @@ function broadcastRoom(
     ).stage,
     revision: room.revision,
   });
-  const cueId = store.takeAudioRequest(room);
+  const audioRequest = store.takeAudioRequest(room);
   const hostSocketId = room.players.get(room.hostPlayerId)?.socketId;
-  if (cueId && hostSocketId) {
+  if (audioRequest && hostSocketId) {
+    const base = room.voicePackId
+      ? `/api/voice-packs/${room.voicePackId}/${audioRequest.cueId}`
+      : undefined;
     io.to(hostSocketId).emit("audio:play", {
-      cueId,
+      cueId: audioRequest.cueId,
       revision: room.revision,
+      ...(base ? { sources: { ogg: `${base}.ogg`, mp3: `${base}.mp3` } } : {}),
+      ...(audioRequest.addressId
+        ? { addressSource: `/api/addresses/${audioRequest.addressId}.wav` }
+        : {}),
     });
   }
 }

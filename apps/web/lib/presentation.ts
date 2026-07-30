@@ -37,6 +37,11 @@ export const winnerLabels: Record<Winner, string> = {
 };
 
 export const cueLabels: Record<AudioCueId, string> = {
+  day_speaker_intro: "Передача слова",
+  defense_speaker_intro: "Оправдительная речь",
+  last_words_speaker_intro: "Последнее слово",
+  city_wins: "Победа мирных",
+  mafia_wins: "Победа мафии",
   city_falls_asleep: "Город засыпает",
   city_wakes_up: "Город просыпается",
   mafia_wakes_up: "Мафия просыпается",
@@ -47,7 +52,3 @@ export const cueLabels: Record<AudioCueId, string> = {
   commissioner_falls_asleep: "Комиссар засыпает",
   voting_started: "Начинается голосование",
 };
-
-export const cueFiles: Record<AudioCueId, string> = Object.fromEntries(
-  Object.keys(cueLabels).map((cueId) => [cueId, `/audio/${cueId}.ogg`]),
-) as Record<AudioCueId, string>;

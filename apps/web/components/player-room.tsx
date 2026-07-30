@@ -2,7 +2,7 @@
 
 import type { Ack, GameAction, SessionData } from "@mafia/contracts";
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRoom } from "../hooks/use-room";
 import { stageLabels } from "../lib/presentation";
 import { createActionId } from "../lib/action-id";
@@ -11,6 +11,7 @@ import { GameExperience } from "./game-experience";
 import { PlayerList } from "./player-list";
 import { RoomShell } from "./room-shell";
 import { Button, ErrorNotice, LoadingStage } from "./ui";
+import { accountCredentials, loadAccount } from "../lib/account";
 
 export function PlayerRoom({ roomCode }: { roomCode: string }) {
   const { snapshot, token, status, error, reconnect, adoptSession } = useRoom(
@@ -20,6 +21,7 @@ export function PlayerRoom({ roomCode }: { roomCode: string }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  useEffect(() => setName(loadAccount()?.nickname ?? ""), []);
 
   const join = async (event: FormEvent) => {
     event.preventDefault();
@@ -33,6 +35,7 @@ export function PlayerRoom({ roomCode }: { roomCode: string }) {
           actionId: createActionId(),
           roomCode,
           name: name.trim(),
+          account: accountCredentials(loadAccount()!),
         },
         (result: Ack<SessionData>) => {
           setBusy(false);

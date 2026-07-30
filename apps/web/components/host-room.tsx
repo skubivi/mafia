@@ -11,13 +11,17 @@ import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRoom } from "../hooks/use-room";
 import { useWakeLock } from "../hooks/use-wake-lock";
-import { cueFiles, cueLabels, stageLabels } from "../lib/presentation";
+import { cueLabels, roleLabels, stageLabels } from "../lib/presentation";
 import { createActionId } from "../lib/action-id";
 import { getSocket } from "../lib/socket";
 import { GameExperience } from "./game-experience";
 import { PlayerList } from "./player-list";
 import { RoomShell } from "./room-shell";
 import { Button, ErrorNotice, LoadingStage } from "./ui";
+import { apiBase } from "../lib/account";
+import { loadAdminToken } from "../lib/admin";
+
+type VoicePackOption = { id: string; name: string };
 
 export function HostRoom({ roomCode }: { roomCode: string }) {
   const { snapshot, token, status, error, reconnect } = useRoom(roomCode, "host");
@@ -29,14 +33,45 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
   const [speechSeconds, setSpeechSeconds] = useState(60);
   const [voteSeconds, setVoteSeconds] = useState(30);
   const [order, setOrder] = useState<string[]>([]);
+  const [voicePacks, setVoicePacks] = useState<VoicePackOption[]>([]);
+  const [voicePacksLoaded, setVoicePacksLoaded] = useState(false);
+  const [adminToken, setAdminToken] = useState("");
+  const [testPlayerId, setTestPlayerId] = useState("");
   const handledAudio = useRef(new Set<number>());
 
   useEffect(() => {
+    setAdminToken(loadAdminToken());
     if (!snapshot || snapshot.stage.type !== "lobby") return;
     setOrder(snapshot.config.playerOrder);
     setSpeechSeconds(snapshot.config.speechSeconds);
     setVoteSeconds(snapshot.config.voteSeconds);
   }, [snapshot?.revision, snapshot?.stage.type]);
+  useEffect(() => {
+    void fetch(`${apiBase()}/api/voice-packs`)
+      .then((response) => response.json())
+      .then((value: { packs: VoicePackOption[] }) => setVoicePacks(value.packs))
+      .catch(() => setVoicePacks([]))
+      .finally(() => setVoicePacksLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    if (!snapshot?.testViews?.length) return;
+    if (!snapshot.testViews.some((view) => view.viewer.playerId === testPlayerId)) {
+      const actionable = snapshot.testViews.find((view) => view.availableActions.length > 0);
+      setTestPlayerId(actionable?.viewer.playerId ?? snapshot.testViews[0]!.viewer.playerId);
+    }
+  }, [snapshot?.revision, snapshot?.testViews, testPlayerId]);
+
+  const selectVoicePack = (voicePackId: string) => {
+    if (!token) return;
+    getSocket().emit(
+      "game:select_voice_pack",
+      { actionId: createActionId(), roomCode, token, voicePackId },
+      (result: Ack) => {
+        if (!result.ok) setCommandError(result.error.message);
+      },
+    );
+  };
 
   const inviteUrl =
     typeof window === "undefined"
@@ -71,9 +106,13 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
     const playCue = ({
       cueId,
       revision,
+      sources,
+      addressSource,
     }: {
       cueId: AudioCueId;
       revision: number;
+      sources?: { ogg: string; mp3: string };
+      addressSource?: string;
     }) => {
       if (handledAudio.current.has(revision)) return;
       handledAudio.current.add(revision);
@@ -82,7 +121,19 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
         return;
       }
       reportAudio("audio:started", cueId);
-      const audio = new Audio(cueFiles[cueId]);
+      const probe = document.createElement("audio");
+      if (!sources) {
+        reportAudio("audio:failed", cueId, "Голосовой пак не передал источник реплики");
+        return;
+      }
+      const selected = probe.canPlayType("audio/ogg; codecs=opus") ? sources.ogg : sources.mp3;
+      const sourceUrl = selected.startsWith("/") ? `${apiBase()}${selected}` : selected;
+      const queue = [
+        sourceUrl,
+        ...(addressSource ? [`${apiBase()}${addressSource}`] : []),
+      ];
+      let index = 0;
+      const audio = new Audio(queue[index]);
       let settled = false;
       const fail = (reason: string) => {
         if (settled) return;
@@ -92,15 +143,19 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
         );
         reportAudio("audio:failed", cueId, reason);
       };
-      audio.addEventListener(
-        "ended",
-        () => {
-          if (settled) return;
-          settled = true;
-          reportAudio("audio:completed", cueId);
-        },
-        { once: true },
-      );
+      audio.addEventListener("ended", () => {
+        if (settled) return;
+        index += 1;
+        if (index < queue.length) {
+          window.setTimeout(() => {
+            audio.src = queue[index]!;
+            void audio.play().catch(() => fail("Браузер заблокировал продолжение звука"));
+          }, 100);
+          return;
+        }
+        settled = true;
+        reportAudio("audio:completed", cueId);
+      });
       audio.addEventListener("error", () => fail("Файл недоступен"), {
         once: true,
       });
@@ -167,6 +222,46 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
     getSocket().emit(
       "game:action",
       { actionId: createActionId(), roomCode, token, action },
+      (result: Ack) => {
+        setBusy(false);
+        if (!result.ok) setCommandError(result.error.message);
+      },
+    );
+  };
+
+  const sendTestAction = (action: GameAction) => {
+    if (!token || !adminToken || !testPlayerId) return;
+    setBusy(true);
+    setCommandError("");
+    getSocket().emit(
+      "admin:test_action",
+      {
+        actionId: createActionId(),
+        roomCode,
+        token,
+        adminToken,
+        playerId: testPlayerId,
+        action,
+      },
+      (result: Ack) => {
+        setBusy(false);
+        if (!result.ok) setCommandError(result.error.message);
+      },
+    );
+  };
+
+  const fillTestGame = () => {
+    if (!token || !adminToken) return;
+    setBusy(true);
+    getSocket().emit(
+      "admin:test_fill",
+      {
+        actionId: createActionId(),
+        roomCode,
+        token,
+        adminToken,
+        playerCount: 6,
+      },
       (result: Ack) => {
         setBusy(false);
         if (!result.ok) setCommandError(result.error.message);
@@ -328,7 +423,31 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
                     onChange={(event) => setVoteSeconds(Number(event.target.value))}
                   />
                 </label>
+                <label>
+                  <span>Голосовой пак</span>
+                  <select
+                    value={snapshot.voicePackId ?? ""}
+                    onChange={(event) => selectVoicePack(event.target.value)}
+                  >
+                    <option value="" disabled>Выберите голос</option>
+                    {voicePacks.map((pack) => <option key={pack.id} value={pack.id}>{pack.name}</option>)}
+                  </select>
+                  {snapshot.voicePackId && (
+                    <audio
+                      controls
+                      preload="none"
+                      src={`${apiBase()}/api/voice-packs/${snapshot.voicePackId}/city_falls_asleep.mp3`}
+                    />
+                  )}
+                </label>
               </div>
+              {voicePacksLoaded && voicePacks.length === 0 && (
+                <div className="empty-voice-packs">
+                  <strong>Нет доступных голосовых паков</strong>
+                  <span>Администратор должен загрузить полный пак из 14 реплик до начала игры.</span>
+                  {adminToken && <Link className="text-link" href="/voice-packs">Добавить голосовой пак</Link>}
+                </div>
+              )}
               {snapshot.players.length >= 6 && (
                 <div className="role-composition">
                   <span>Мирные · {citizenCount}</span>
@@ -367,6 +486,44 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
                 })}
               </div>
             </div>
+          ) : snapshot.testMode && snapshot.testViews ? (
+            <div className="test-console">
+              <header className="test-console__head">
+                <div>
+                  <span className="eyebrow">Режим администратора</span>
+                  <h2>Пульт всего стола</h2>
+                </div>
+                <span className="test-console__live">TEST · LIVE</span>
+              </header>
+              <nav className="test-players" aria-label="Выбор тестового игрока">
+                {snapshot.testViews.map((view) => (
+                  <button
+                    type="button"
+                    key={view.viewer.playerId}
+                    className={testPlayerId === view.viewer.playerId ? "is-active" : ""}
+                    onClick={() => setTestPlayerId(view.viewer.playerId)}
+                  >
+                    <span>{view.viewer.name}</span>
+                    <small>{view.viewer.role ? roleLabels[view.viewer.role] : "роль скрыта"}</small>
+                    {view.availableActions.length > 0 && <i>{view.availableActions.length}</i>}
+                  </button>
+                ))}
+              </nav>
+              {snapshot.testViews
+                .filter((view) => view.viewer.playerId === testPlayerId)
+                .map((view) => (
+                  <GameExperience
+                    key={view.viewer.playerId}
+                    snapshot={{
+                      ...snapshot,
+                      viewer: view.viewer,
+                      availableActions: view.availableActions,
+                    }}
+                    onAction={sendTestAction}
+                    busy={busy}
+                  />
+                ))}
+            </div>
           ) : (
             <GameExperience
               snapshot={snapshot}
@@ -386,17 +543,26 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
               </Button>
             )}
             {isLobby && (
+              <>
+              {adminToken && snapshot.players.length === 1 && (
+                <Button variant="secondary" onClick={fillTestGame} disabled={busy}>
+                  Провести тестовую игру
+                </Button>
+              )}
               <Button
                 onClick={configureAndDeal}
                 disabled={
                   busy ||
                   !audioEnabled ||
                   snapshot.players.length < 6 ||
-                  snapshot.players.some((player) => !player.connected)
+                  snapshot.players.some((player) => !player.connected) ||
+                  (!snapshot.testMode && snapshot.players.some((player) => !player.addressRecordingReady)) ||
+                  !snapshot.voicePackId
                 }
               >
                 Раздать роли · {snapshot.players.length}
               </Button>
+              </>
             )}
             {stage.type === "role_reveal" && (
               <Button onClick={() => sendHostCommand("game:begin")} disabled={busy}>

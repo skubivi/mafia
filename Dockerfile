@@ -29,6 +29,7 @@ FROM node:22-alpine AS server
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3001
+RUN apk add --no-cache ffmpeg
 
 COPY --from=server-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/apps/server/package.json ./apps/server/package.json

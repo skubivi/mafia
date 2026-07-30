@@ -3,6 +3,7 @@ import { FINISHED_ROOM_TTL_MS, RoomStore, type RoomState } from "./room-store.js
 
 const actionId = () => crypto.randomUUID();
 const socketId = () => crypto.randomUUID();
+const TEST_VOICE_PACK_ID = "00000000-0000-4000-8000-000000000001";
 
 function setupRoom(store = new RoomStore()) {
   const host = store.create("Хост", socketId(), actionId());
@@ -20,6 +21,7 @@ function setupRoom(store = new RoomStore()) {
       playerOrder: identities.map((identity) => identity.player.id),
     },
   );
+  host.room.voicePackId = TEST_VOICE_PACK_ID;
   return { store, room: host.room, host, identities };
 }
 
@@ -42,7 +44,48 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("admin test game", () => {
+  it("fills an empty room and exposes private actions only to the host", () => {
+    const store = new RoomStore();
+    const host = store.create("Администратор", socketId(), actionId());
+
+    store.fillTestPlayers(host.room.code, host.player.token, actionId(), 6);
+    host.room.voicePackId = TEST_VOICE_PACK_ID;
+    expect(host.room.players.size).toBe(6);
+    expect(host.room.testMode).toBe(true);
+
+    store.deal(host.room.code, host.player.token, actionId());
+    const hostSnapshot = store.snapshot(host.room, host);
+    expect(hostSnapshot.testViews).toHaveLength(6);
+    expect(hostSnapshot.testViews?.every((view) =>
+      view.availableActions.some((action) => action.type === "role_ready"),
+    )).toBe(true);
+    expect(hostSnapshot.testViews?.every((view) => view.viewer.role)).toBe(true);
+
+    const virtual = store.identities(host.room)[1]!;
+    expect(store.snapshot(host.room, virtual).testViews).toBeUndefined();
+    store.acceptTestAction(
+      host.room.code,
+      host.player.token,
+      virtual.player.id,
+      actionId(),
+      { type: "role_ready" },
+    );
+    expect(virtual.player.roleReady).toBe(true);
+  });
+});
+
 describe("RoomStore identities", () => {
+  it("does not deal roles until a voice pack is selected", () => {
+    const store = new RoomStore();
+    const host = store.create("Host", socketId(), actionId());
+    store.fillTestPlayers(host.room.code, host.player.token, actionId(), 6);
+
+    expect(() =>
+      store.deal(host.room.code, host.player.token, actionId()),
+    ).toThrow("Сначала выберите голосовой пак");
+  });
+
   it("creates the host as the first ordinary player", () => {
     const store = new RoomStore();
     const host = store.create("Хост", socketId(), actionId());
@@ -308,6 +351,13 @@ describe("pause and cleanup", () => {
       alive: false,
       eliminationReason: "disconnected",
     });
+    expect(room.pendingAudio?.cueId).toBe("city_wins");
+    store.audioCompleted(
+      room.code,
+      host.player.token,
+      "city_wins",
+      actionId(),
+    );
     expect(room.stage).toMatchObject({ type: "finished", winner: "city" });
     expect(store.snapshot(room, host).revealedRoles).toHaveLength(6);
   });

@@ -47,6 +47,11 @@ export const audioCueSchema = z.enum([
   "commissioner_wakes_up",
   "commissioner_falls_asleep",
   "voting_started",
+  "day_speaker_intro",
+  "defense_speaker_intro",
+  "last_words_speaker_intro",
+  "city_wins",
+  "mafia_wins",
 ]);
 export type AudioCueId = z.infer<typeof audioCueSchema>;
 
@@ -75,6 +80,7 @@ export const publicPlayerSchema = z.object({
   isHost: z.boolean(),
   orderIndex: z.number().int().nonnegative(),
   eliminationReason: eliminationReasonSchema.optional(),
+  addressRecordingReady: z.boolean().default(false),
 });
 export type PublicPlayer = z.infer<typeof publicPlayerSchema>;
 
@@ -178,6 +184,16 @@ export const roomSnapshotSchema = z.object({
     .optional(),
   readyCount: z.number().int().nonnegative(),
   pendingAudio: pendingAudioSchema.optional(),
+  voicePackId: z.string().uuid().optional(),
+  testMode: z.boolean().optional(),
+  testViews: z
+    .array(
+      z.object({
+        viewer: viewerSchema,
+        availableActions: z.array(availableActionSchema),
+      }),
+    )
+    .optional(),
   revealedRoles: z
     .array(z.object({ playerId: z.string(), role: roleSchema }))
     .optional(),
@@ -189,13 +205,21 @@ const roomAuthBase = commandBase.extend({
   roomCode: roomCodeSchema,
   token: tokenSchema,
 });
+export const localAccountSchema = z.object({
+  playerId: z.string().uuid(),
+  accountToken: z.string().min(32).max(256),
+  addressId: z.string().uuid(),
+});
+export type LocalAccountCredentials = z.infer<typeof localAccountSchema>;
 
 export const createRoomSchema = commandBase.extend({
   hostName: playerNameSchema,
+  account: localAccountSchema.optional(),
 });
 export const joinRoomSchema = commandBase.extend({
   roomCode: roomCodeSchema,
   name: playerNameSchema,
+  account: localAccountSchema.optional(),
 });
 export const reconnectSchema = roomAuthBase;
 export const leaveRoomSchema = roomAuthBase;
@@ -209,6 +233,13 @@ export const configureGameSchema = roomAuthBase.extend({
 export const excludePlayerSchema = roomAuthBase.extend({
   playerId: z.string(),
 });
+export const selectVoicePackSchema = roomAuthBase.extend({
+  voicePackId: z.string().uuid(),
+});
+export const adminTestFillSchema = roomAuthBase.extend({
+  adminToken: z.string().min(1).max(512),
+  playerCount: z.number().int().min(MIN_PLAYERS).max(MAX_PLAYERS),
+});
 
 const gameActionDataSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("role_ready") }),
@@ -221,6 +252,11 @@ const gameActionDataSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ack_result") }),
 ]);
 export const gameActionSchema = roomAuthBase.extend({
+  action: gameActionDataSchema,
+});
+export const adminTestActionSchema = roomAuthBase.extend({
+  adminToken: z.string().min(1).max(512),
+  playerId: z.string(),
   action: gameActionDataSchema,
 });
 export type GameAction = z.infer<typeof gameActionDataSchema>;
@@ -239,6 +275,9 @@ export type LeaveRoomInput = z.input<typeof leaveRoomSchema>;
 export type HostCommandInput = z.input<typeof hostCommandSchema>;
 export type ConfigureGameInput = z.input<typeof configureGameSchema>;
 export type ExcludePlayerInput = z.input<typeof excludePlayerSchema>;
+export type SelectVoicePackInput = z.input<typeof selectVoicePackSchema>;
+export type AdminTestFillInput = z.input<typeof adminTestFillSchema>;
+export type AdminTestActionInput = z.input<typeof adminTestActionSchema>;
 export type GameActionInput = z.input<typeof gameActionSchema>;
 export type AudioCommandInput = z.input<typeof audioCommandSchema>;
 export type AudioFailedInput = z.input<typeof audioFailedSchema>;
@@ -270,6 +309,9 @@ export interface ClientToServerEvents {
   "room:reconnect": (input: ReconnectInput, ack: (result: Ack<SessionData>) => void) => void;
   "room:leave": (input: LeaveRoomInput, ack: (result: Ack) => void) => void;
   "game:configure": (input: ConfigureGameInput, ack: (result: Ack) => void) => void;
+  "game:select_voice_pack": (input: SelectVoicePackInput, ack: (result: Ack) => void) => void;
+  "admin:test_fill": (input: AdminTestFillInput, ack: (result: Ack) => void) => void;
+  "admin:test_action": (input: AdminTestActionInput, ack: (result: Ack) => void) => void;
   "game:deal": (input: HostCommandInput, ack: (result: Ack) => void) => void;
   "game:begin": (input: HostCommandInput, ack: (result: Ack) => void) => void;
   "game:pause": (input: HostCommandInput, ack: (result: Ack) => void) => void;
@@ -289,7 +331,12 @@ export interface ServerToClientEvents {
   "player:connection_changed": (event: PlayerEvent) => void;
   "game:stage_changed": (event: { roomCode: string; stage: PublicStage; revision: number }) => void;
   "game:action_accepted": (event: { actionId: string }) => void;
-  "audio:play": (event: { cueId: AudioCueId; revision: number }) => void;
+  "audio:play": (event: {
+    cueId: AudioCueId;
+    revision: number;
+    sources?: { ogg: string; mp3: string };
+    addressSource?: string;
+  }) => void;
   "server:error": (error: CommandError) => void;
 }
 

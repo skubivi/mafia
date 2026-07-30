@@ -53,13 +53,17 @@ type AudioNext =
   | "after_commissioner_sleep"
   | "apply_night"
   | "begin_vote_1"
-  | "begin_vote_2";
+  | "begin_vote_2"
+  | "begin_current_speech"
+  | "finish_city"
+  | "finish_mafia";
 
 type PendingAudioState = {
   cueId: AudioCueId;
   status: "requested" | "playing" | "failed";
   next: AudioNext;
   dispatched: boolean;
+  addressId?: string;
 };
 
 type PausedState = {
@@ -79,6 +83,8 @@ export type PlayerState = {
   role?: Role;
   eliminationReason?: EliminationReason;
   investigations: Investigation[];
+  accountPlayerId?: string;
+  addressId?: string;
 };
 
 export type RoomState = {
@@ -87,6 +93,8 @@ export type RoomState = {
   revision: number;
   players: Map<string, PlayerState>;
   config: GameConfig;
+  voicePackId?: string;
+  testMode?: boolean;
   stage: PublicStage;
   pausedState?: PausedState;
   pendingAudio?: PendingAudioState;
@@ -154,7 +162,12 @@ export class RoomStore {
     this.notifier = notifier;
   }
 
-  create(hostName: string, socketId: string, actionId: string): Identity {
+  create(
+    hostName: string,
+    socketId: string,
+    actionId: string,
+    account?: { playerId: string; addressId: string },
+  ): Identity {
     let code = createCode();
     while (this.rooms.has(code)) code = createCode();
     const host: PlayerState = {
@@ -166,6 +179,7 @@ export class RoomStore {
       alive: true,
       roleReady: false,
       investigations: [],
+      ...(account ? { accountPlayerId: account.playerId, addressId: account.addressId } : {}),
     };
     const room: RoomState = {
       code,
@@ -203,6 +217,7 @@ export class RoomStore {
     name: string,
     socketId: string,
     actionId: string,
+    account?: { playerId: string; addressId: string },
   ): Identity {
     const room = this.get(roomCode);
     this.ensureFreshAction(room, actionId);
@@ -227,6 +242,7 @@ export class RoomStore {
       alive: true,
       roleReady: false,
       investigations: [],
+      ...(account ? { accountPlayerId: account.playerId, addressId: account.addressId } : {}),
     };
     room.players.set(player.id, player);
     room.config.playerOrder.push(player.id);
@@ -327,10 +343,76 @@ export class RoomStore {
     return room;
   }
 
+  selectVoicePack(
+    roomCode: string,
+    token: string,
+    actionId: string,
+    voicePackId: string,
+  ): RoomState {
+    const { room } = this.requireHost(roomCode, token);
+    this.ensureFreshAction(room, actionId);
+    this.assertStage(room, "lobby");
+    room.voicePackId = voicePackId;
+    this.touch(room);
+    return room;
+  }
+
+  fillTestPlayers(
+    roomCode: string,
+    token: string,
+    actionId: string,
+    playerCount: number,
+  ): RoomState {
+    const { room } = this.requireHost(roomCode, token);
+    this.ensureFreshAction(room, actionId);
+    this.assertStage(room, "lobby");
+    if (room.players.size > 1) {
+      throw new AppError("INVALID_STATE", "Тестовый режим запускается в пустой комнате");
+    }
+    room.testMode = true;
+    for (let index = 2; index <= playerCount; index += 1) {
+      const player: PlayerState = {
+        id: randomUUID(),
+        name: `Игрок ${index}`,
+        token: createToken(),
+        connected: true,
+        alive: true,
+        roleReady: false,
+        investigations: [],
+      };
+      room.players.set(player.id, player);
+      room.config.playerOrder.push(player.id);
+    }
+    this.touch(room);
+    return room;
+  }
+
+  acceptTestAction(
+    roomCode: string,
+    hostToken: string,
+    playerId: string,
+    actionId: string,
+    action: GameActionInput["action"],
+  ): RoomState {
+    const { room } = this.requireHost(roomCode, hostToken);
+    if (!room.testMode) throw new AppError("INVALID_STATE", "Это не тестовая комната");
+    const player = room.players.get(playerId);
+    if (!player) throw new AppError("INVALID_INPUT", "Игрок не найден");
+    return this.acceptAction({
+      roomCode,
+      token: player.token,
+      actionId,
+      action,
+    }).room;
+  }
+
   deal(roomCode: string, token: string, actionId: string): RoomState {
     const { room } = this.requireHost(roomCode, token);
     this.ensureFreshAction(room, actionId);
     this.assertStage(room, "lobby");
+    if (!room.voicePackId) {
+      throw new AppError("INVALID_STATE", "Сначала выберите голосовой пак");
+    }
     if (room.players.size < MIN_PLAYERS) {
       throw new AppError("INVALID_STATE", "Для запуска нужно минимум 6 игроков");
     }
@@ -558,7 +640,7 @@ export class RoomStore {
     return room;
   }
 
-  takeAudioRequest(room: RoomState): AudioCueId | undefined {
+  takeAudioRequest(room: RoomState): { cueId: AudioCueId; addressId?: string } | undefined {
     const audio = room.pendingAudio;
     const host = room.players.get(room.hostPlayerId);
     if (
@@ -570,7 +652,7 @@ export class RoomStore {
       return undefined;
     }
     audio.dispatched = true;
-    return audio.cueId;
+    return { cueId: audio.cueId, ...(audio.addressId ? { addressId: audio.addressId } : {}) };
   }
 
   snapshot(room: RoomState, identity: Identity): RoomSnapshot {
@@ -624,6 +706,35 @@ export class RoomStore {
         : {}),
       readyCount: [...room.players.values()].filter((item) => item.roleReady)
         .length,
+      ...(room.voicePackId ? { voicePackId: room.voicePackId } : {}),
+      ...(room.testMode
+        ? {
+            testMode: true,
+            ...(isHost
+              ? {
+                  testViews: [...room.players.values()].map((testPlayer) => ({
+                    viewer: {
+                      playerId: testPlayer.id,
+                      name: testPlayer.name,
+                      isHost: testPlayer.id === room.hostPlayerId,
+                      alive: testPlayer.alive,
+                      ...(testPlayer.role ? { role: testPlayer.role } : {}),
+                      roleReady: testPlayer.roleReady,
+                      ...(testPlayer.alive && isMafia(testPlayer.role)
+                        ? {
+                            mafiaTeam: [...room.players.values()]
+                              .filter((item) => item.role && isMafia(item.role))
+                              .map((item) => ({ playerId: item.id, role: item.role! })),
+                          }
+                        : {}),
+                      investigations: [...testPlayer.investigations],
+                    },
+                    availableActions: this.availableActions(room, testPlayer),
+                  })),
+                }
+              : {}),
+          }
+        : {}),
       ...(isHost && room.pendingAudio
         ? {
             pendingAudio: {
@@ -708,7 +819,9 @@ export class RoomStore {
       ...this.baseStage(room, "day_speech"),
       speakerId,
     };
-    this.schedule(room, "speech", room.config.speechSeconds * 1_000);
+    const addressId = room.players.get(speakerId)?.addressId;
+    if (addressId && room.voicePackId) this.requestAudio(room, "day_speaker_intro", "begin_current_speech", addressId);
+    else this.schedule(room, "speech", room.config.speechSeconds * 1_000);
   }
 
   private finishCurrentSpeech(room: RoomState): void {
@@ -754,7 +867,9 @@ export class RoomStore {
         candidateIds: [...room.defenseQueue],
         voteRound: room.defenseMode === "runoff" ? 2 : 1,
       };
-      this.schedule(room, "speech", room.config.speechSeconds * 1_000);
+      const addressId = room.players.get(speakerId)?.addressId;
+      if (addressId && room.voicePackId) this.requestAudio(room, "defense_speaker_intro", "begin_current_speech", addressId);
+      else this.schedule(room, "speech", room.config.speechSeconds * 1_000);
       return;
     }
     if (room.defenseMode === "initial" && room.defenseQueue.length === 1) {
@@ -838,7 +953,9 @@ export class RoomStore {
       ...this.baseStage(room, "last_words"),
       speakerId,
     };
-    this.schedule(room, "speech", room.config.speechSeconds * 1_000);
+    const addressId = room.players.get(speakerId)?.addressId;
+    if (addressId && room.voicePackId) this.requestAudio(room, "last_words_speaker_intro", "begin_current_speech", addressId);
+    else this.schedule(room, "speech", room.config.speechSeconds * 1_000);
   }
 
   private startNight(room: RoomState): void {
@@ -911,8 +1028,10 @@ export class RoomStore {
     room: RoomState,
     cueId: AudioCueId,
     next: AudioNext,
+    addressId?: string,
   ): void {
-    room.stage =
+    const isSpeakerIntro = ["day_speaker_intro", "defense_speaker_intro", "last_words_speaker_intro"].includes(cueId);
+    if (!isSpeakerIntro) room.stage =
       cueId === "voting_started"
         ? {
             ...this.baseStage(room, "voting"),
@@ -927,6 +1046,7 @@ export class RoomStore {
       status: "requested",
       next,
       dispatched: false,
+      ...(addressId ? { addressId } : {}),
     };
   }
 
@@ -966,6 +1086,15 @@ export class RoomStore {
         break;
       case "begin_vote_2":
         this.beginVote(room, 2);
+        break;
+      case "begin_current_speech":
+        this.schedule(room, "speech", room.config.speechSeconds * 1_000);
+        break;
+      case "finish_city":
+        this.finishDirect(room, "city");
+        break;
+      case "finish_mafia":
+        this.finishDirect(room, "mafia");
         break;
     }
   }
@@ -1130,6 +1259,7 @@ export class RoomStore {
       alive: player.alive,
       isHost: player.id === room.hostPlayerId,
       orderIndex,
+      addressRecordingReady: Boolean(player.addressId),
       ...(player.eliminationReason
         ? { eliminationReason: player.eliminationReason }
         : {}),
@@ -1254,9 +1384,24 @@ export class RoomStore {
   }
 
   private finish(room: RoomState, winner?: Winner): void {
+    if (winner && room.voicePackId) {
+      this.clearTimer(room);
+      room.pendingWinner = winner;
+      this.requestAudio(
+        room,
+        winner === "city" ? "city_wins" : "mafia_wins",
+        winner === "city" ? "finish_city" : "finish_mafia",
+      );
+      return;
+    }
+    this.finishDirect(room, winner);
+  }
+
+  private finishDirect(room: RoomState, winner?: Winner): void {
     this.clearTimer(room);
     delete room.pendingAudio;
     delete room.pausedState;
+    delete room.pendingWinner;
     room.stage = {
       ...this.baseStage(room, "finished"),
       ...(winner ? { winner } : {}),

@@ -9,6 +9,7 @@ import {
 
 const actionId = () => crypto.randomUUID();
 const socketId = () => crypto.randomUUID();
+const TEST_VOICE_PACK_ID = "00000000-0000-4000-8000-000000000001";
 
 type Scenario = {
   store: RoomStore;
@@ -38,6 +39,7 @@ function createScenario(roles: Role[]): Scenario {
     voteSeconds: 10,
     playerOrder: identities.map(({ player }) => player.id),
   });
+  host.room.voicePackId = TEST_VOICE_PACK_ID;
   store.deal(host.room.code, host.player.token, actionId());
 
   identities.forEach((identity, index) => {
@@ -85,6 +87,12 @@ function completeAudio(scenario: Scenario, cueId: Parameters<RoomStore["audioCom
     cueId,
     actionId(),
   );
+}
+
+function completeVictoryAudio(scenario: Scenario): void {
+  const cueId = scenario.room.pendingAudio?.cueId;
+  expect(["city_wins", "mafia_wins"]).toContain(cueId);
+  completeAudio(scenario, cueId as "city_wins" | "mafia_wins");
 }
 
 function finishSleepAndWait(
@@ -208,6 +216,7 @@ describe("complete game scenarios", () => {
       .toBeUndefined();
 
     finishCurrentSpeech(scenario);
+    completeVictoryAudio(scenario);
     expect(scenario.room.stage).toMatchObject({
       type: "finished",
       winner: "city",
@@ -411,6 +420,7 @@ describe("complete game scenarios", () => {
     });
     expect(scenario.room.pendingWinner).toBe("mafia");
     finishCurrentSpeech(scenario);
+    completeVictoryAudio(scenario);
     expect(scenario.room.stage).toMatchObject({
       type: "finished",
       winner: "mafia",
@@ -498,6 +508,7 @@ describe("complete game scenarios", () => {
       alive: false,
       eliminationReason: "disconnected",
     });
+    completeVictoryAudio(scenario);
     expect(scenario.room.stage).toMatchObject({
       type: "finished",
       winner: "city",
@@ -662,6 +673,7 @@ describe("complete game scenarios", () => {
     finishCurrentSpeech(scenario);
     expect(scenario.room.stage.type).toBe("last_words");
     finishCurrentSpeech(scenario);
+    completeVictoryAudio(scenario);
 
     expect(scenario.room.stage).toMatchObject({
       type: "finished",

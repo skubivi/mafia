@@ -1478,3 +1478,45 @@ input:focus {
     transition-duration: 0.01ms !important;
   }
 }
+/* Account and voice-pack workshop */
+.account-onboarding,.admin-shell{min-height:100svh;padding:clamp(1.5rem,5vw,5rem);position:relative;z-index:1}
+.account-onboarding{display:grid;place-items:center}
+.account-card{width:min(100%,620px);display:grid;gap:1.35rem;padding:clamp(1.5rem,5vw,3.5rem);border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 92%,transparent);box-shadow:0 30px 100px rgb(0 0 0 / 35%)}
+.account-card h1,.admin-head h1,.admin-login h1{margin:0;font-size:clamp(2.1rem,7vw,4.8rem);line-height:.95}
+.voice-recorder{display:grid;gap:.8rem;padding:1rem;border:1px dashed var(--line)}
+.voice-recorder div{display:flex;justify-content:space-between;gap:1rem}
+.voice-recorder small,.cue-upload small{color:var(--cream-dim)}
+.voice-recorder audio,.cue-upload audio{width:100%;height:36px}
+.admin-shell{width:min(1440px,100%);margin:0 auto}
+.admin-login{width:min(620px,100%);display:grid;align-content:center;gap:1.25rem}
+.admin-head{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,.5fr);align-items:end;gap:2rem;margin-bottom:3rem}
+.pack-name{display:grid;gap:.5rem;max-width:620px;margin-bottom:2rem}
+.cue-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-bottom:2rem}
+.cue-upload{min-width:0;padding:1.25rem;display:grid;grid-template-columns:3rem 1fr;gap:.35rem 1rem;background:var(--panel)}
+.cue-upload__number{grid-row:1/span 3;color:var(--gold);font-family:var(--serif);font-size:1.6rem}
+.cue-upload input,.cue-upload audio{grid-column:2}
+.upload-progress{color:var(--gold)}
+.published-packs{margin-top:4rem;border-top:1px solid var(--line);padding-top:2rem}
+.published-packs>div{display:flex;justify-content:space-between;padding:1rem 0;border-bottom:1px solid var(--line)}
+.game-settings select{width:100%;min-height:3rem}
+@media(max-width:760px){.admin-head,.cue-grid{grid-template-columns:1fr}}
+
+.test-console{display:grid;gap:1.5rem}
+.test-console__head{display:flex;align-items:end;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--line);padding-bottom:1rem}
+.test-console__head h2{margin:.25rem 0 0;font-family:var(--serif);font-size:clamp(2rem,5vw,3.8rem)}
+.test-console__live{padding:.45rem .7rem;border:1px solid var(--red);color:var(--red-bright);font-size:.72rem;letter-spacing:.18em}
+.test-players{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.test-players button{position:relative;display:grid;gap:.25rem;text-align:left;padding:.9rem;border:0;background:var(--panel);color:var(--cream);cursor:pointer}
+.test-players button:hover,.test-players button.is-active{background:var(--panel-raised)}
+.test-players button.is-active{box-shadow:inset 0 -3px var(--gold)}
+.test-players small{color:var(--cream-dim)}
+.test-players i{position:absolute;right:.55rem;top:.55rem;min-width:1.35rem;height:1.35rem;display:grid;place-items:center;border-radius:50%;background:var(--red);font-style:normal;font-size:.7rem}
+.backup-vault{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1.5rem 3rem;align-items:center;margin:0 0 3rem;padding:1.4rem;border:1px solid var(--line-strong);background:linear-gradient(120deg,var(--panel),var(--ink-soft))}
+.backup-vault h2{margin:.25rem 0;font-family:var(--serif);font-size:clamp(1.5rem,4vw,2.5rem)}
+.backup-vault p{margin:.5rem 0 0;color:var(--cream-dim)}
+.backup-vault__actions{display:flex;flex-wrap:wrap;gap:.7rem}
+.backup-vault__actions .button{margin:0;cursor:pointer}
+.backup-vault__status{grid-column:1/-1;color:var(--gold);font-size:.82rem;letter-spacing:.05em}
+@media(max-width:760px){.backup-vault{grid-template-columns:1fr}.backup-vault__actions{display:grid}.backup-vault__actions .button{text-align:center}}
+.empty-voice-packs{display:grid;gap:.4rem;margin:1rem 0;padding:1rem;border:1px solid var(--red);background:rgb(198 75 69 / 8%)}
+.empty-voice-packs span{color:var(--cream-dim)}

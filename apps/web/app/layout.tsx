@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { AccountGate } from "../components/account-gate";
 
 export const metadata: Metadata = {
   title: "Тихая ночь — ведущий для Мафии",
@@ -20,7 +21,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="ru">
       <body>
         <div className="ambient" aria-hidden="true" />
-        {children}
+        <AccountGate>{children}</AccountGate>
       </body>
     </html>
   );

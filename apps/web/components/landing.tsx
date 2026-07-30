@@ -2,10 +2,12 @@
 
 import type { Ack, SessionData } from "@mafia/contracts";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { createActionId } from "../lib/action-id";
 import { connectSocket } from "../lib/socket";
 import { saveSession } from "../lib/session";
+import { accountCredentials, loadAccount } from "../lib/account";
 import { Brand, Button, ErrorNotice } from "./ui";
 
 export function Landing() {
@@ -17,7 +19,14 @@ export function Landing() {
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
 
-  useEffect(() => setReady(true), []);
+  useEffect(() => {
+    const account = loadAccount();
+    if (account) {
+      setName(account.nickname);
+      setHostName(account.nickname);
+    }
+    setReady(true);
+  }, []);
 
   const createRoom = async () => {
     setBusy("host");
@@ -36,7 +45,11 @@ export function Landing() {
     }
     socket.timeout(8_000).emit(
       "room:create",
-      { actionId: createActionId(), hostName: hostName.trim() },
+      {
+        actionId: createActionId(),
+        hostName: hostName.trim(),
+        account: accountCredentials(loadAccount()!),
+      },
       (timeoutError: Error | null, result: Ack<SessionData>) => {
         setBusy(undefined);
         if (timeoutError) {
@@ -80,6 +93,7 @@ export function Landing() {
         actionId: createActionId(),
         roomCode: code,
         name: name.trim(),
+        account: accountCredentials(loadAccount()!),
       },
       (timeoutError: Error | null, result: Ack<SessionData>) => {
         setBusy(undefined);
@@ -199,6 +213,7 @@ export function Landing() {
       </section>
 
       <footer className="landing__footer">
+        <Link className="text-link" href="/profile">Профиль и обращение</Link>
         <span>Один город</span>
         <i />
         <span>Одна ночь</span>

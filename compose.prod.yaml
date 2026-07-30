@@ -34,10 +34,14 @@ services:
       NODE_ENV: production
       PORT: "3001"
       CLIENT_ORIGIN: ${APP_URL:?Set APP_URL in deploy/.env}
+      AUDIO_DATA_DIR: /app/data
+      VOICE_PACK_ADMIN_TOKEN: ${VOICE_PACK_ADMIN_TOKEN:?Set VOICE_PACK_ADMIN_TOKEN in deploy/.env}
     restart: unless-stopped
     init: true
     expose:
       - "3001"
+    volumes:
+      - audio_data:/app/data
     healthcheck:
       test:
         [
@@ -77,3 +81,4 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  audio_data:
