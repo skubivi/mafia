@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRoom } from "../hooks/use-room";
 import { stageLabels } from "../lib/presentation";
+import { createActionId } from "../lib/action-id";
 import { connectSocket, getSocket } from "../lib/socket";
 import { GameExperience } from "./game-experience";
 import { PlayerList } from "./player-list";
@@ -29,7 +30,7 @@ export function PlayerRoom({ roomCode }: { roomCode: string }) {
       socket.emit(
         "room:join",
         {
-          actionId: crypto.randomUUID(),
+          actionId: createActionId(),
           roomCode,
           name: name.trim(),
         },
@@ -60,7 +61,7 @@ export function PlayerRoom({ roomCode }: { roomCode: string }) {
     getSocket().emit(
       "game:action",
       {
-        actionId: crypto.randomUUID(),
+        actionId: createActionId(),
         roomCode,
         token,
         action,

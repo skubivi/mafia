@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRoom } from "../hooks/use-room";
 import { useWakeLock } from "../hooks/use-wake-lock";
 import { cueFiles, cueLabels, stageLabels } from "../lib/presentation";
+import { createActionId } from "../lib/action-id";
 import { getSocket } from "../lib/socket";
 import { GameExperience } from "./game-experience";
 import { PlayerList } from "./player-list";
@@ -50,7 +51,7 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
     ) => {
       if (!token) return;
       const input = {
-        actionId: crypto.randomUUID(),
+        actionId: createActionId(),
         roomCode,
         token,
         cueId,
@@ -151,7 +152,7 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
     setCommandError("");
     getSocket().emit(
       event,
-      { actionId: crypto.randomUUID(), roomCode, token },
+      { actionId: createActionId(), roomCode, token },
       (result: Ack) => {
         setBusy(false);
         if (!result.ok) setCommandError(result.error.message);
@@ -165,7 +166,7 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
     setCommandError("");
     getSocket().emit(
       "game:action",
-      { actionId: crypto.randomUUID(), roomCode, token, action },
+      { actionId: createActionId(), roomCode, token, action },
       (result: Ack) => {
         setBusy(false);
         if (!result.ok) setCommandError(result.error.message);
@@ -180,7 +181,7 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
     setCommandError("");
     getSocket().emit(
       "game:configure",
-      { actionId: crypto.randomUUID(), roomCode, token, config },
+      { actionId: createActionId(), roomCode, token, config },
       (configured: Ack) => {
         if (!configured.ok) {
           setBusy(false);
@@ -189,7 +190,7 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
         }
         getSocket().emit(
           "game:deal",
-          { actionId: crypto.randomUUID(), roomCode, token },
+          { actionId: createActionId(), roomCode, token },
           (dealt: Ack) => {
             setBusy(false);
             if (!dealt.ok) setCommandError(dealt.error.message);
@@ -204,7 +205,7 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
     setBusy(true);
     getSocket().emit(
       "game:exclude",
-      { actionId: crypto.randomUUID(), roomCode, token, playerId },
+      { actionId: createActionId(), roomCode, token, playerId },
       (result: Ack) => {
         setBusy(false);
         if (!result.ok) setCommandError(result.error.message);

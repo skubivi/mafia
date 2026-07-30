@@ -7,6 +7,7 @@ import type {
   SessionData,
 } from "@mafia/contracts";
 import { useCallback, useEffect, useState } from "react";
+import { createActionId } from "../lib/action-id";
 import { getSocket } from "../lib/socket";
 import { clearSession, loadSession, saveSession } from "../lib/session";
 
@@ -32,7 +33,7 @@ export function useRoom(roomCode: string, kind: Kind) {
     socket.emit(
       "room:reconnect",
       {
-        actionId: crypto.randomUUID(),
+        actionId: createActionId(),
         roomCode: code,
         token: stored.token,
       },

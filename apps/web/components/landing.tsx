@@ -3,6 +3,7 @@
 import type { Ack, SessionData } from "@mafia/contracts";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
+import { createActionId } from "../lib/action-id";
 import { connectSocket } from "../lib/socket";
 import { saveSession } from "../lib/session";
 import { Brand, Button, ErrorNotice } from "./ui";
@@ -35,7 +36,7 @@ export function Landing() {
     }
     socket.timeout(8_000).emit(
       "room:create",
-      { actionId: crypto.randomUUID(), hostName: hostName.trim() },
+      { actionId: createActionId(), hostName: hostName.trim() },
       (timeoutError: Error | null, result: Ack<SessionData>) => {
         setBusy(undefined);
         if (timeoutError) {
@@ -76,7 +77,7 @@ export function Landing() {
     socket.timeout(8_000).emit(
       "room:join",
       {
-        actionId: crypto.randomUUID(),
+        actionId: createActionId(),
         roomCode: code,
         name: name.trim(),
       },
