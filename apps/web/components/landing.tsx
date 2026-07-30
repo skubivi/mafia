@@ -33,11 +33,15 @@ export function Landing() {
       );
       return;
     }
-    socket.emit(
+    socket.timeout(8_000).emit(
       "room:create",
       { actionId: crypto.randomUUID(), hostName: hostName.trim() },
-      (result: Ack<SessionData>) => {
+      (timeoutError: Error | null, result: Ack<SessionData>) => {
         setBusy(undefined);
+        if (timeoutError) {
+          setError("Игровой сервер не подтвердил создание комнаты");
+          return;
+        }
         if (!result.ok) {
           setError(result.error.message);
           return;
@@ -69,15 +73,19 @@ export function Landing() {
       );
       return;
     }
-    socket.emit(
+    socket.timeout(8_000).emit(
       "room:join",
       {
         actionId: crypto.randomUUID(),
         roomCode: code,
         name: name.trim(),
       },
-      (result: Ack<SessionData>) => {
+      (timeoutError: Error | null, result: Ack<SessionData>) => {
         setBusy(undefined);
+        if (timeoutError) {
+          setError("Игровой сервер не подтвердил вход в комнату");
+          return;
+        }
         if (!result.ok) {
           setError(result.error.message);
           return;
