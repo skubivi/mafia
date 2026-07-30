@@ -1,0 +1,26 @@
+{
+  "name": "mafia-host",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "predev": "npm run build -w @mafia/contracts",
+    "dev": "concurrently -n server,web -c red,cyan \"npm run dev -w @mafia/server\" \"npm run dev -w @mafia/web\"",
+    "build": "npm run build -w @mafia/contracts && npm run build -w @mafia/server && npm run build -w @mafia/web",
+    "pretypecheck": "npm run build -w @mafia/contracts",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test -w @mafia/contracts && npm run test -w @mafia/server",
+    "test:scenarios": "npm run test:scenarios -w @mafia/server",
+    "test:e2e": "npm run build && npm run test:e2e -w @mafia/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

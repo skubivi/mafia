@@ -1,0 +1,201 @@
+"use client";
+
+import type { Ack, SessionData } from "@mafia/contracts";
+import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { connectSocket } from "../lib/socket";
+import { saveSession } from "../lib/session";
+import { Brand, Button, ErrorNotice } from "./ui";
+
+export function Landing() {
+  const router = useRouter();
+  const [roomCode, setRoomCode] = useState("");
+  const [name, setName] = useState("");
+  const [hostName, setHostName] = useState("");
+  const [busy, setBusy] = useState<"host" | "player">();
+  const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => setReady(true), []);
+
+  const createRoom = async () => {
+    setBusy("host");
+    setError("");
+    let socket;
+    try {
+      socket = await connectSocket();
+    } catch (connectionError) {
+      setBusy(undefined);
+      setError(
+        connectionError instanceof Error
+          ? connectionError.message
+          : "Не удалось подключиться",
+      );
+      return;
+    }
+    socket.emit(
+      "room:create",
+      { actionId: crypto.randomUUID(), hostName: hostName.trim() },
+      (result: Ack<SessionData>) => {
+        setBusy(undefined);
+        if (!result.ok) {
+          setError(result.error.message);
+          return;
+        }
+        saveSession({
+          roomCode: result.data.roomCode,
+          token: result.data.token,
+          kind: "host",
+        });
+        router.push(`/host/${result.data.roomCode}`);
+      },
+    );
+  };
+
+  const joinRoom = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy("player");
+    setError("");
+    const code = roomCode.trim().toUpperCase();
+    let socket;
+    try {
+      socket = await connectSocket();
+    } catch (connectionError) {
+      setBusy(undefined);
+      setError(
+        connectionError instanceof Error
+          ? connectionError.message
+          : "Не удалось подключиться",
+      );
+      return;
+    }
+    socket.emit(
+      "room:join",
+      {
+        actionId: crypto.randomUUID(),
+        roomCode: code,
+        name: name.trim(),
+      },
+      (result: Ack<SessionData>) => {
+        setBusy(undefined);
+        if (!result.ok) {
+          setError(result.error.message);
+          return;
+        }
+        saveSession({
+          roomCode: result.data.roomCode,
+          token: result.data.token,
+          kind: "player",
+        });
+        router.push(`/room/${result.data.roomCode}`);
+      },
+    );
+  };
+
+  return (
+    <main className="landing">
+      <header className="landing__header">
+        <Brand />
+        <span className="eyebrow">Игра начинается здесь</span>
+        <h1>
+          Город уснёт.
+          <br />
+          <em>Телефон расскажет остальное.</em>
+        </h1>
+        <p className="landing__intro">
+          Без ведущего за столом. Создайте комнату, позовите друзей — и
+          доверьте ночной ритуал приложению.
+        </p>
+      </header>
+
+      <section className="entry-panel" aria-label="Начать игру">
+        <div className="entry-panel__host">
+          <span className="step-number">01</span>
+          <div>
+            <h2>Я собираю игру</h2>
+            <p>Вы тоже играете — приложение возьмёт роль ведущего на себя.</p>
+          </div>
+          <label>
+            <span>Ваше игровое имя</span>
+            <input
+              value={hostName}
+              onChange={(event) => setHostName(event.target.value)}
+              placeholder="Например, Саша"
+              autoComplete="nickname"
+              maxLength={20}
+              required
+            />
+          </label>
+          <Button
+            onClick={createRoom}
+            disabled={!ready || !hostName.trim() || Boolean(busy)}
+          >
+            {busy === "host" ? "Создаём…" : "Создать комнату"}
+            <span aria-hidden="true">→</span>
+          </Button>
+        </div>
+
+        <div className="entry-divider">
+          <span>или</span>
+        </div>
+
+        <form className="entry-panel__join" onSubmit={joinRoom}>
+          <span className="step-number">02</span>
+          <div>
+            <h2>Меня пригласили</h2>
+            <p>Введите код с экрана ведущего и своё игровое имя.</p>
+          </div>
+          <label>
+            <span>Код комнаты</span>
+            <input
+              value={roomCode}
+              onChange={(event) =>
+                setRoomCode(
+                  event.target.value
+                    .toUpperCase()
+                    .replace(/[^A-HJ-NP-Z2-9]/g, "")
+                    .slice(0, 6),
+                )
+              }
+              placeholder="K7M2AX"
+              autoCapitalize="characters"
+              autoComplete="off"
+              inputMode="text"
+              minLength={6}
+              maxLength={6}
+              required
+            />
+          </label>
+          <label>
+            <span>Ваше имя</span>
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Например, Лена"
+              autoComplete="nickname"
+              maxLength={20}
+              required
+            />
+          </label>
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={!ready || Boolean(busy)}
+          >
+            {busy === "player" ? "Входим…" : "Войти в комнату"}
+          </Button>
+        </form>
+
+        {error && <ErrorNotice message={error} />}
+      </section>
+
+      <footer className="landing__footer">
+        <span>Один город</span>
+        <i />
+        <span>Одна ночь</span>
+        <i />
+        <span>Никому не верьте</span>
+      </footer>
+    </main>
+  );
+}
