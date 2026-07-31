@@ -21,11 +21,19 @@
 }
 
 html {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
   background: var(--ink);
   color-scheme: dark;
 }
 
 body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
   min-height: 100vh;
   margin: 0;
   color: var(--cream);
@@ -1529,9 +1537,9 @@ input:focus {
 .site-nav__desktop>a:hover,.site-nav__desktop>a[aria-current="page"]{color:var(--cream);background:var(--panel)}
 .nav-burger{display:none;width:2.9rem;height:2.9rem;border:1px solid var(--line-strong);background:var(--panel);place-content:center;gap:.28rem}
 .nav-burger i{display:block;width:1.2rem;height:1px;background:var(--cream)}
-.nav-drawer{position:fixed;z-index:100;inset:0;visibility:hidden;pointer-events:none}
-.nav-drawer__backdrop{position:absolute;inset:0;border:0;background:rgb(0 0 0 / 64%);opacity:0;transition:opacity 260ms ease}
-.nav-drawer__panel{position:absolute;top:0;right:0;display:flex;width:min(84vw,22rem);height:100%;flex-direction:column;gap:.4rem;padding:5rem 1.4rem 2rem;border-left:1px solid var(--line-strong);background:var(--ink-soft);box-shadow:-30px 0 90px rgb(0 0 0 / 50%);transform:translateX(102%);transition:transform 300ms cubic-bezier(.22,.75,.25,1)}
+.nav-drawer{position:fixed;z-index:100;inset:0;width:100%;max-width:100%;overflow:hidden;visibility:hidden;pointer-events:none;isolation:isolate;contain:paint}
+.nav-drawer__backdrop{position:absolute;z-index:0;inset:0;border:0;background:var(--ink);opacity:0;transition:opacity 260ms ease}
+.nav-drawer__panel{position:absolute;z-index:1;top:0;right:0;display:flex;width:min(84%,22rem);max-width:100%;height:100%;overflow-x:hidden;overflow-y:auto;flex-direction:column;gap:.4rem;padding:5rem 1.4rem 2rem;border-left:1px solid var(--line-strong);background-color:var(--ink-soft);box-shadow:-30px 0 90px rgb(0 0 0 / 50%);transform:translate3d(100%,0,0);transition:transform 300ms cubic-bezier(.22,.75,.25,1)}
 .nav-drawer__panel>a{padding:1.1rem;border-bottom:1px solid var(--line);font-family:var(--serif);font-size:1.8rem;text-decoration:none}
 .nav-drawer__panel>a[aria-current="page"]{color:var(--gold)}
 .nav-drawer__close{position:absolute;top:1.2rem;right:1.2rem;width:2.8rem;height:2.8rem;border:1px solid var(--line-strong);color:var(--cream);background:transparent;font-size:1.6rem}
