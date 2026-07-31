@@ -53,21 +53,23 @@ export function SiteNavigation() {
   );
 
   return (
-    <header className="site-nav">
-      <Link className="site-nav__brand" href="/" aria-label="Тихая ночь — на главную">
-        <Brand compact />
-      </Link>
-      <nav className="site-nav__desktop" aria-label="Основная навигация">{links}</nav>
-      <button
-        className="nav-burger"
-        type="button"
-        aria-label="Открыть меню"
-        aria-expanded={open}
-        aria-controls="mobile-navigation"
-        onClick={() => setOpen(true)}
-      >
-        <i /><i /><i />
-      </button>
+    <>
+      <header className="site-nav">
+        <Link className="site-nav__brand" href="/" aria-label="Тихая ночь — на главную">
+          <Brand compact />
+        </Link>
+        <nav className="site-nav__desktop" aria-label="Основная навигация">{links}</nav>
+        <button
+          className="nav-burger"
+          type="button"
+          aria-label="Открыть меню"
+          aria-expanded={open}
+          aria-controls="mobile-navigation"
+          onClick={() => setOpen(true)}
+        >
+          <i /><i /><i />
+        </button>
+      </header>
       <div className={`nav-drawer ${open ? "is-open" : ""}`} aria-hidden={!open}>
         <button className="nav-drawer__backdrop" type="button" aria-label="Закрыть меню" onClick={() => setOpen(false)} />
         <nav id="mobile-navigation" className="nav-drawer__panel" aria-label="Мобильная навигация">
@@ -76,6 +78,6 @@ export function SiteNavigation() {
           {links}
         </nav>
       </div>
-    </header>
+    </>
   );
 }
