@@ -3,6 +3,7 @@ import {
   configureGameSchema,
   createRoomSchema,
   gameActionSchema,
+  hostCommandSchema,
   roomCodeSchema,
   roomSnapshotSchema,
 } from "./index.js";
@@ -47,6 +48,16 @@ describe("contracts", () => {
         action: { type: "vote", targetId: "player-1" },
       }).success,
     ).toBe(true);
+  });
+
+  it("validates protected host commands used to reset a game", () => {
+    const command = {
+      actionId: crypto.randomUUID(),
+      roomCode: "ABC234",
+      token: "a".repeat(24),
+    };
+    expect(hostCommandSchema.safeParse(command).success).toBe(true);
+    expect(hostCommandSchema.safeParse({ ...command, token: "" }).success).toBe(false);
   });
 
   it("validates a private player snapshot", () => {

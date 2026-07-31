@@ -7,14 +7,15 @@ import { FormEvent, useEffect, useState } from "react";
 import { createActionId } from "../lib/action-id";
 import { connectSocket } from "../lib/socket";
 import { saveSession } from "../lib/session";
+import { loadLatestSession, type StoredSession } from "../lib/session";
 import { accountCredentials, loadAccount } from "../lib/account";
 import { Brand, Button, ErrorNotice } from "./ui";
 
 export function Landing() {
   const router = useRouter();
   const [roomCode, setRoomCode] = useState("");
-  const [name, setName] = useState("");
-  const [hostName, setHostName] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [latestSession, setLatestSession] = useState<StoredSession>();
   const [busy, setBusy] = useState<"host" | "player">();
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
@@ -22,9 +23,9 @@ export function Landing() {
   useEffect(() => {
     const account = loadAccount();
     if (account) {
-      setName(account.nickname);
-      setHostName(account.nickname);
+      setAccountName(account.nickname);
     }
+    setLatestSession(loadLatestSession());
     setReady(true);
   }, []);
 
@@ -47,7 +48,7 @@ export function Landing() {
       "room:create",
       {
         actionId: createActionId(),
-        hostName: hostName.trim(),
+        hostName: loadAccount()!.nickname,
         account: accountCredentials(loadAccount()!),
       },
       (timeoutError: Error | null, result: Ack<SessionData>) => {
@@ -92,7 +93,7 @@ export function Landing() {
       {
         actionId: createActionId(),
         roomCode: code,
-        name: name.trim(),
+        name: loadAccount()!.nickname,
         account: accountCredentials(loadAccount()!),
       },
       (timeoutError: Error | null, result: Ack<SessionData>) => {
@@ -132,26 +133,32 @@ export function Landing() {
       </header>
 
       <section className="entry-panel" aria-label="Начать игру">
+        {latestSession && (
+          <Link
+            className="current-room"
+            href={`/${latestSession.kind === "host" ? "host" : "room"}/${latestSession.roomCode}`}
+          >
+            <span>
+              <small>Текущее лобби · {latestSession.kind === "host" ? "хост" : "игрок"}</small>
+              <strong>{latestSession.roomCode}</strong>
+            </span>
+            Вернуться <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        <div className="profile-name">
+          <span className="eyebrow">Ваше игровое имя</span>
+          <strong>{accountName}</strong>
+          <Link href="/profile">Изменить в профиле</Link>
+        </div>
         <div className="entry-panel__host">
           <span className="step-number">01</span>
           <div>
             <h2>Я собираю игру</h2>
             <p>Вы тоже играете — приложение возьмёт роль ведущего на себя.</p>
           </div>
-          <label>
-            <span>Ваше игровое имя</span>
-            <input
-              value={hostName}
-              onChange={(event) => setHostName(event.target.value)}
-              placeholder="Например, Саша"
-              autoComplete="nickname"
-              maxLength={20}
-              required
-            />
-          </label>
           <Button
             onClick={createRoom}
-            disabled={!ready || !hostName.trim() || Boolean(busy)}
+            disabled={!ready || !accountName || Boolean(busy)}
           >
             {busy === "host" ? "Создаём…" : "Создать комнату"}
             <span aria-hidden="true">→</span>
@@ -166,7 +173,7 @@ export function Landing() {
           <span className="step-number">02</span>
           <div>
             <h2>Меня пригласили</h2>
-            <p>Введите код с экрана ведущего и своё игровое имя.</p>
+            <p>Введите код с экрана ведущего. Мы используем имя из профиля.</p>
           </div>
           <label>
             <span>Код комнаты</span>
@@ -189,17 +196,6 @@ export function Landing() {
               required
             />
           </label>
-          <label>
-            <span>Ваше имя</span>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Например, Лена"
-              autoComplete="nickname"
-              maxLength={20}
-              required
-            />
-          </label>
           <Button
             type="submit"
             variant="secondary"
@@ -213,7 +209,6 @@ export function Landing() {
       </section>
 
       <footer className="landing__footer">
-        <Link className="text-link" href="/profile">Профиль и обращение</Link>
         <span>Один город</span>
         <i />
         <span>Одна ночь</span>

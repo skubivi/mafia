@@ -476,6 +476,55 @@ export class RoomStore {
     return room;
   }
 
+  reset(roomCode: string, token: string, actionId: string): RoomState {
+    const { room } = this.requireHost(roomCode, token);
+    this.ensureFreshAction(room, actionId);
+    this.assertStage(room, "finished");
+    this.clearTimer(room);
+
+    if (room.testMode) {
+      for (const [playerId, player] of room.players) {
+        if (playerId !== room.hostPlayerId && !player.socketId) room.players.delete(playerId);
+      }
+    }
+    for (const player of room.players.values()) {
+      player.alive = true;
+      player.roleReady = false;
+      player.investigations = [];
+      delete player.role;
+      delete player.eliminationReason;
+    }
+    room.config.playerOrder = room.config.playerOrder.filter((id) => room.players.has(id));
+    room.stage = { type: "lobby", day: 0, night: 0 };
+    room.dayNumber = 0;
+    room.nightNumber = 0;
+    room.startPlayerCount = 0;
+    delete room.dayStarterId;
+    room.speechQueue = [];
+    room.speechIndex = 0;
+    room.defenseQueue = [];
+    room.defenseIndex = 0;
+    room.defenseMode = "initial";
+    room.lastWordsQueue = [];
+    room.lastWordsIndex = 0;
+    room.lastWordsNext = "night";
+    room.nominations = [];
+    room.votes.clear();
+    room.voteCandidates = [];
+    room.voteRound = 1;
+    delete room.lastVoteResults;
+    room.mafiaChoices.clear();
+    delete room.scheduledKillId;
+    delete room.pendingWinner;
+    delete room.pendingAudio;
+    delete room.deferredAudioNext;
+    delete room.pausedState;
+    delete room.finishedAt;
+    delete room.testMode;
+    this.touch(room);
+    return room;
+  }
+
   exclude(
     roomCode: string,
     token: string,
@@ -670,7 +719,7 @@ export class RoomStore {
       alive: player.alive,
       ...(player.role ? { role: player.role } : {}),
       roleReady: player.roleReady,
-      ...(player.alive && isMafia(player.role)
+      ...(isMafia(player.role)
         ? {
             mafiaTeam: [...room.players.values()]
               .filter((item) => item.role && isMafia(item.role))

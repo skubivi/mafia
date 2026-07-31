@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { captureAddressWav, loadAccount, saveAccount, uploadAddress, type LocalAccount } from "../lib/account";
+import { apiBase, captureAddressWav, loadAccount, saveAccount, uploadAddress, type LocalAccount } from "../lib/account";
 import { Brand, Button, ErrorNotice } from "./ui";
 
 export function ProfileEditor() {
@@ -41,6 +41,8 @@ export function ProfileEditor() {
       saveAccount(next);
       setAccount(next);
       setWav(undefined);
+      if (preview) URL.revokeObjectURL(preview);
+      setPreview("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Не удалось сохранить профиль");
     } finally {
@@ -56,13 +58,25 @@ export function ProfileEditor() {
         <h1>Ваш профиль</h1>
         <label><span>Никнейм</span><input value={nickname} maxLength={20} onChange={(event) => setNickname(event.target.value)} /></label>
         <div className="voice-recorder">
-          <strong>{busy ? "Записываем три секунды…" : wav ? "Новое обращение готово" : "Текущее обращение сохранено"}</strong>
-          {preview && <audio controls src={preview} />}
+          <strong>Текущее обращение</strong>
+          {account && (
+            <audio
+              controls
+              preload="metadata"
+              src={`${apiBase()}/api/addresses/${account.addressId}.wav`}
+            />
+          )}
+          {preview && (
+            <>
+              <strong>Новое обращение · ещё не сохранено</strong>
+              <audio controls src={preview} />
+            </>
+          )}
           <Button variant="secondary" onClick={() => void record()} disabled={busy}>Перезаписать обращение</Button>
         </div>
         {error && <ErrorNotice message={error} />}
         <Button onClick={() => void save()} disabled={busy || !nickname.trim()}>Сохранить изменения</Button>
-        <Link className="text-link" href="/">Вернуться на главную</Link>
+        <Link className="button button--secondary profile-home-link" href="/">← Вернуться на главную</Link>
       </section>
     </main>
   );

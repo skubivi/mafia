@@ -4,16 +4,19 @@ import type { Ack, GameAction, SessionData } from "@mafia/contracts";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRoom } from "../hooks/use-room";
+import { useRouter } from "next/navigation";
 import { stageLabels } from "../lib/presentation";
 import { createActionId } from "../lib/action-id";
 import { connectSocket, getSocket } from "../lib/socket";
-import { GameExperience } from "./game-experience";
+import { GameExperience, RoleRecall } from "./game-experience";
 import { PlayerList } from "./player-list";
 import { RoomShell } from "./room-shell";
 import { Button, ErrorNotice, LoadingStage } from "./ui";
 import { accountCredentials, loadAccount } from "../lib/account";
+import { clearSession } from "../lib/session";
 
 export function PlayerRoom({ roomCode }: { roomCode: string }) {
+  const router = useRouter();
   const { snapshot, token, status, error, reconnect, adoptSession } = useRoom(
     roomCode,
     "player",
@@ -73,6 +76,19 @@ export function PlayerRoom({ roomCode }: { roomCode: string }) {
         setBusy(false);
         if (!result.ok) setActionError(result.error.message);
         else navigator.vibrate?.(25);
+      },
+    );
+  };
+
+  const leaveRoom = () => {
+    if (!token) return;
+    setBusy(true);
+    getSocket().emit(
+      "room:leave",
+      { actionId: createActionId(), roomCode, token },
+      () => {
+        clearSession(roomCode, "player");
+        router.push("/");
       },
     );
   };
@@ -140,6 +156,13 @@ export function PlayerRoom({ roomCode }: { roomCode: string }) {
             onAction={sendAction}
             busy={busy}
           />
+          <RoleRecall snapshot={snapshot} />
+          {snapshot.stage.type === "lobby" && (
+            <Link className="button button--secondary room-home-link" href="/">← На главную</Link>
+          )}
+          {snapshot.stage.type === "finished" && (
+            <Button variant="secondary" onClick={leaveRoom} disabled={busy}>Покинуть лобби</Button>
+          )}
         </section>
         <aside className="players-panel player-side-list">
           <div className="players-panel__head">

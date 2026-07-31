@@ -78,6 +78,48 @@ test("host creates a room and three phones join it", async ({ browser, page }) =
   }
 });
 
+test("global navigation, profile name and latest lobby are available outside rooms", async ({ page }) => {
+  await prepareAccount(page, "Лена");
+  await page.addInitScript(() => {
+    localStorage.setItem("mafia:admin-token", "e2e-admin-secret");
+    localStorage.setItem("mafia:session:player:ABC234", JSON.stringify({
+      roomCode: "ABC234",
+      token: "x".repeat(24),
+      kind: "player",
+      updatedAt: 10,
+    }));
+    localStorage.setItem("mafia:session:host:XYZ567", JSON.stringify({
+      roomCode: "XYZ567",
+      token: "y".repeat(24),
+      kind: "host",
+      updatedAt: 20,
+    }));
+  });
+  await page.goto("/");
+  await expect(page.locator(".profile-name")).toContainText("Лена");
+  await expect(page.locator(".entry-panel input")).toHaveCount(1);
+  await expect(page.locator(".current-room")).toContainText("XYZ567");
+  await page.locator(".nav-burger").click();
+  await expect(page.locator(".nav-drawer")).toHaveClass(/is-open/);
+  await expect(page.getByRole("link", { name: "Войс-паки" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".nav-drawer")).not.toHaveClass(/is-open/);
+});
+
+test("profile plays the saved address and voice pack modal lists every cue", async ({ page }) => {
+  await prepareAccount(page, "Лена");
+  await page.addInitScript(() => {
+    localStorage.setItem("mafia:admin-token", "e2e-admin-secret");
+  });
+  await page.goto("/profile");
+  await expect(page.locator(".voice-recorder audio")).toHaveCount(1);
+  await page.goto("/voice-packs");
+  await page.getByRole("button", { name: "Прослушать" }).first().click();
+  await expect(page.locator(".audio-modal audio")).toHaveCount(14);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".audio-modal")).toHaveCount(0);
+});
+
 test("host is included in a six-player role deal", async ({ browser, page }) => {
   const roomCode = await createRoom(page);
   const contexts = await Promise.all(Array.from({ length: 5 }, () => browser.newContext()));
@@ -87,8 +129,8 @@ test("host is included in a six-player role deal", async ({ browser, page }) => 
     }
     await expect(page.locator(".players-panel .player-row")).toHaveCount(6);
     await selectVoicePack(page);
-    await page.locator(".host-actions .button").nth(0).click();
-    await page.locator(".host-actions .button").nth(0).click();
+    await page.getByRole("button", { name: "Разрешить звук и не гасить экран" }).click();
+    await page.getByRole("button", { name: /Раздать роли/ }).click();
     await expect(page.locator(".role-reveal-stage")).toBeVisible();
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
@@ -103,8 +145,8 @@ test("admin controls a complete virtual table from one browser", async ({ page }
   await page.getByRole("button", { name: "Провести тестовую игру" }).click();
   await expect(page.locator(".players-panel .player-row")).toHaveCount(6);
   await selectVoicePack(page);
-  await page.locator(".host-actions .button").nth(0).click();
-  await page.locator(".host-actions .button").nth(0).click();
+  await page.getByRole("button", { name: "Разрешить звук и не гасить экран" }).click();
+  await page.getByRole("button", { name: /Раздать роли/ }).click();
   await expect(page.locator(".test-console")).toBeVisible();
   await expect(page.locator(".test-players button")).toHaveCount(6);
 

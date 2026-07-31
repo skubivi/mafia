@@ -316,6 +316,7 @@ export interface ClientToServerEvents {
   "game:begin": (input: HostCommandInput, ack: (result: Ack) => void) => void;
   "game:pause": (input: HostCommandInput, ack: (result: Ack) => void) => void;
   "game:resume": (input: HostCommandInput, ack: (result: Ack) => void) => void;
+  "game:reset": (input: HostCommandInput, ack: (result: Ack) => void) => void;
   "game:exclude": (input: ExcludePlayerInput, ack: (result: Ack) => void) => void;
   "game:stop": (input: HostCommandInput, ack: (result: Ack) => void) => void;
   "game:action": (input: GameActionInput, ack: (result: Ack) => void) => void;

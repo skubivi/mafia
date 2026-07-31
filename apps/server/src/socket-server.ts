@@ -270,6 +270,11 @@ function bindSocket(
       store.resume(parsed.roomCode, parsed.token, parsed.actionId),
     );
   });
+  socket.on("game:reset", (input, ack) => {
+    run(hostCommandSchema, input, ack, (parsed) =>
+      store.reset(parsed.roomCode, parsed.token, parsed.actionId),
+    );
+  });
   socket.on("game:exclude", (input, ack) => {
     run(excludePlayerSchema, input, ack, (parsed) =>
       store.exclude(

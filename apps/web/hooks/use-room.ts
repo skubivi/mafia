@@ -52,6 +52,7 @@ export function useRoom(roomCode: string, kind: Kind) {
           return;
         }
         setSnapshot(result.data.snapshot);
+        saveSession({ roomCode: code, token: stored.token, kind });
         setStatus("connected");
         setError(undefined);
       },

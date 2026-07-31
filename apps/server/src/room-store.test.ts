@@ -333,6 +333,51 @@ describe("pause and cleanup", () => {
     expect(store.cleanup(finishedAt + FINISHED_ROOM_TTL_MS + 1)).toBe(1);
   });
 
+  it("resets a finished room while preserving its real players and settings", () => {
+    const { store, room, host, identities } = setupRoom();
+    store.deal(room.code, host.player.token, actionId());
+    const originalTokens = identities.map(({ player }) => player.token);
+    room.nominations.push({ nominatorId: identities[0]!.player.id, targetId: identities[1]!.player.id });
+    room.votes.set(identities[0]!.player.id, identities[1]!.player.id);
+    store.stop(room.code, host.player.token, actionId());
+    expect(() =>
+      store.reset(room.code, identities[1]!.player.token, actionId()),
+    ).toThrow("Команда доступна только хосту");
+
+    store.reset(room.code, host.player.token, actionId());
+
+    expect(room.stage.type).toBe("lobby");
+    expect(room.voicePackId).toBe(TEST_VOICE_PACK_ID);
+    expect([...room.players.values()].map((player) => player.token)).toEqual(originalTokens);
+    expect([...room.players.values()].every((player) =>
+      player.alive && !player.role && !player.roleReady && player.investigations.length === 0
+    )).toBe(true);
+    expect(room.nominations).toEqual([]);
+    expect(room.votes.size).toBe(0);
+    expect(room.finishedAt).toBeUndefined();
+    expect(() => store.deal(room.code, host.player.token, actionId())).not.toThrow();
+  });
+
+  it("rejects reset before finish and keeps a dead mafia player's team private", () => {
+    const { store, room, host, identities } = setupRoom();
+    expect(() => store.reset(room.code, host.player.token, actionId())).toThrow(
+      "Команда недоступна на текущем этапе",
+    );
+    identities.forEach(({ player }) => {
+      player.role = "citizen";
+    });
+    identities[1]!.player.role = "don";
+    identities[2]!.player.role = "mafia";
+    identities[1]!.player.alive = false;
+    room.stage = { type: "day_speech", day: 2, night: 1, speakerId: host.player.id };
+
+    const mafiaView = store.snapshot(room, identities[1]!);
+    const citizenView = store.snapshot(room, identities[3]!);
+    expect(mafiaView.viewer.mafiaTeam).toHaveLength(2);
+    expect(citizenView.viewer.mafiaTeam).toBeUndefined();
+    expect(citizenView.players.every((player) => !("role" in player))).toBe(true);
+  });
+
   it("lets the host eliminate a disconnected player and checks victory", () => {
     const { store, room, host, identities } = setupRoom();
     for (const identity of identities) {

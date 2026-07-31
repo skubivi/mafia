@@ -33,12 +33,22 @@ export function VoicePackAdmin() {
   const [progress, setProgress] = useState("");
   const [backupStatus, setBackupStatus] = useState("");
   const [error, setError] = useState("");
+  const [previewPack, setPreviewPack] = useState<Pack>();
+  const [packsLoading, setPacksLoading] = useState(true);
 
   const authHeaders = () => ({ authorization: `Bearer ${key}` });
   const loadPacks = async () => {
-    const response = await fetch(`${apiBase()}/api/voice-packs`);
-    const result = await response.json() as { packs: Pack[] };
-    setPacks(result.packs);
+    setPacksLoading(true);
+    try {
+      const response = await fetch(`${apiBase()}/api/voice-packs`);
+      if (!response.ok) throw new Error("Не удалось загрузить голосовые паки");
+      const result = await response.json() as { packs: Pack[] };
+      setPacks(result.packs);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось загрузить голосовые паки");
+    } finally {
+      setPacksLoading(false);
+    }
   };
   useEffect(() => {
     const saved = loadAdminToken();
@@ -48,6 +58,14 @@ export function VoicePackAdmin() {
     }
     void loadPacks();
   }, []);
+  useEffect(() => {
+    if (!previewPack) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreviewPack(undefined);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [previewPack]);
 
   const verify = async (value = key) => {
     const response = await fetch(`${apiBase()}/api/admin/verify`, {
@@ -175,6 +193,18 @@ export function VoicePackAdmin() {
         <div><Brand /><span className="eyebrow">Мастерская голосов</span><h1>Новый голосовой пак</h1></div>
         <p>Загрузите полный набор. Формат не важен — сервер сам подготовит OGG и MP3.</p>
       </header>
+      <section className="published-packs">
+        <h2>Опубликованные паки</h2>
+        {packsLoading ? <p className="muted">Загружаем паки…</p> : packs.length === 0 ? <p className="muted">Пока нет ни одного пака.</p> : packs.map((pack) => (
+          <div key={pack.id}>
+            <span>{pack.name}</span>
+            <span className="published-packs__actions">
+              <button type="button" onClick={() => setPreviewPack(pack)}>Прослушать</button>
+              <button type="button" onClick={() => void remove(pack.id)}>Удалить</button>
+            </span>
+          </div>
+        ))}
+      </section>
       <section className="backup-vault">
         <div>
           <span className="eyebrow">Резервное хранилище</span>
@@ -221,12 +251,26 @@ export function VoicePackAdmin() {
       <Button onClick={() => void create()} disabled={!name.trim() || cues.some(([id]) => !files[id]) || Boolean(progress && progress !== "Пак опубликован")}>
         Добавить пак голосов
       </Button>
-      <section className="published-packs">
-        <h2>Опубликованные паки</h2>
-        {packs.length === 0 ? <p className="muted">Пока нет ни одного пака.</p> : packs.map((pack) => (
-          <div key={pack.id}><span>{pack.name}</span><button type="button" onClick={() => void remove(pack.id)}>Удалить</button></div>
-        ))}
-      </section>
+      {previewPack && (
+        <div className="audio-modal" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setPreviewPack(undefined);
+        }}>
+          <section className="audio-modal__panel" role="dialog" aria-modal="true" aria-labelledby="pack-preview-title">
+            <button className="audio-modal__close" type="button" onClick={() => setPreviewPack(undefined)} aria-label="Закрыть">×</button>
+            <span className="eyebrow">Опубликованный голос</span>
+            <h2 id="pack-preview-title">{previewPack.name}</h2>
+            <div className="audio-modal__list">
+              {cues.map(([id, label], index) => (
+                <div key={id}>
+                  <span>{String(index + 1).padStart(2, "0")}</span>
+                  <strong>{label}</strong>
+                  <audio controls preload="none" src={`${apiBase()}/api/voice-packs/${previewPack.id}/${id}.mp3`} />
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

@@ -7,6 +7,7 @@ import type {
   GameConfig,
 } from "@mafia/contracts";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRoom } from "../hooks/use-room";
@@ -14,16 +15,18 @@ import { useWakeLock } from "../hooks/use-wake-lock";
 import { cueLabels, roleLabels, stageLabels } from "../lib/presentation";
 import { createActionId } from "../lib/action-id";
 import { getSocket } from "../lib/socket";
-import { GameExperience } from "./game-experience";
+import { GameExperience, RoleRecall } from "./game-experience";
 import { PlayerList } from "./player-list";
 import { RoomShell } from "./room-shell";
 import { Button, ErrorNotice, LoadingStage } from "./ui";
 import { apiBase } from "../lib/account";
 import { loadAdminToken } from "../lib/admin";
+import { clearSession } from "../lib/session";
 
 type VoicePackOption = { id: string; name: string };
 
 export function HostRoom({ roomCode }: { roomCode: string }) {
+  const router = useRouter();
   const { snapshot, token, status, error, reconnect } = useRoom(roomCode, "host");
   const wakeLock = useWakeLock();
   const [audioEnabled, setAudioEnabled] = useState(false);
@@ -200,6 +203,7 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
       | "game:begin"
       | "game:pause"
       | "game:resume"
+      | "game:reset"
       | "game:stop",
   ) => {
     if (!token) return;
@@ -211,6 +215,19 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
       (result: Ack) => {
         setBusy(false);
         if (!result.ok) setCommandError(result.error.message);
+      },
+    );
+  };
+
+  const leaveRoom = () => {
+    if (!token) return;
+    setBusy(true);
+    getSocket().emit(
+      "room:leave",
+      { actionId: createActionId(), roomCode, token },
+      () => {
+        clearSession(roomCode, "host");
+        router.push("/");
       },
     );
   };
@@ -531,6 +548,7 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
               busy={busy}
             />
           )}
+          <RoleRecall snapshot={snapshot} />
 
           {(commandError || error) && (
             <ErrorNotice message={commandError || error?.message || "Ошибка"} />
@@ -544,6 +562,7 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
             )}
             {isLobby && (
               <>
+              <Link className="button button--secondary room-home-link" href="/">← На главную</Link>
               {adminToken && snapshot.players.length === 1 && (
                 <Button variant="secondary" onClick={fillTestGame} disabled={busy}>
                   Провести тестовую игру
@@ -562,6 +581,16 @@ export function HostRoom({ roomCode }: { roomCode: string }) {
               >
                 Раздать роли · {snapshot.players.length}
               </Button>
+              </>
+            )}
+            {stage.type === "finished" && (
+              <>
+                <Button onClick={() => sendHostCommand("game:reset")} disabled={busy}>
+                  Начать новую игру
+                </Button>
+                <Button variant="secondary" onClick={leaveRoom} disabled={busy}>
+                  Покинуть лобби
+                </Button>
               </>
             )}
             {stage.type === "role_reveal" && (

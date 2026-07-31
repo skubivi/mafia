@@ -13,6 +13,49 @@ import {
 } from "../lib/presentation";
 import { Button } from "./ui";
 
+export function RoleRecall({ snapshot }: { snapshot: RoomSnapshot }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+  if (!snapshot.viewer.role || snapshot.stage.type === "role_reveal") return null;
+  const name = (id: string) =>
+    snapshot.players.find((player) => player.id === id)?.name ?? "Игрок";
+  return (
+    <>
+      <Button className="role-recall-button" variant="quiet" onClick={() => setOpen(true)}>
+        Посмотреть свою роль
+      </Button>
+      {open && (
+        <div className="role-modal" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setOpen(false);
+        }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="role-modal-title">
+            <button type="button" aria-label="Закрыть" onClick={() => setOpen(false)}>×</button>
+            <span className="eyebrow">Ваша роль</span>
+            <h2 id="role-modal-title">{roleLabels[snapshot.viewer.role]}</h2>
+            {snapshot.viewer.mafiaTeam && (
+              <div className="team-strip">
+                <span>Ваша команда</span>
+                {snapshot.viewer.mafiaTeam.map((member) => (
+                  <strong key={member.playerId}>
+                    {name(member.playerId)} · {roleLabels[member.role]}
+                  </strong>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function GameExperience({
   snapshot,
   onAction,
